@@ -429,11 +429,15 @@ a.ghost {
     overflow-wrap: anywhere;
 }
 
+/*
+ * No `text-transform: uppercase` here: it would turn ωMN and ω-Y into ΩMN and
+ * Ω-Y, which are different notations. Labels are written the way they should
+ * read.
+ */
 .milestone-notation {
     flex: none;
     font-size: 0.68rem;
     letter-spacing: 0.06em;
-    text-transform: uppercase;
     color: var(--muted);
     user-select: none;
 }

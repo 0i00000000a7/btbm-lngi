@@ -39,7 +39,7 @@ const WARP_FROM: f64 = 4.0;
 
 /// Value units gained per reference unit above [`WARP_FROM`].
 ///
-/// `0.5` doubles the walk's pace after SHO: `(0)(1^(2,2)(3,2)(4))` arrives a
+/// `0.5` doubles the walk's pace after SHO: `(0)(1^(2,2)(2)(4)(4))` arrives a
 /// year in instead of three and a half years in.
 const WARP_RATE: f64 = 0.5;
 
@@ -589,7 +589,7 @@ mod tests {
         }
         // Half a value unit above the knee costs a quarter of a unit's time.
         assert_eq!(get_time_inv(4.5), reference_time_inv(4.25));
-        // `(0)(1^(2,2)(3,2)(4))` lands about a year in rather than three and a
+        // `(0)(1^(2,2)(2)(4)(4))` lands about a year in rather than three and a
         // half years in.
         assert!(get_time_inv(4.5625) / day < 366.0);
     }

@@ -790,6 +790,26 @@ pub fn bocf_latex(n: &Btbm, expr: &Expr) -> Option<String> {
     convert(n, expr, Dialect::Latex).or_else(|| table::latex(n, expr).map(str::to_string))
 }
 
+/// The ordinal as BOCF, in the reference's ASCII dialect.
+pub fn bocf_ascii(n: &Btbm, expr: &Expr) -> Option<String> {
+    convert(n, expr, Dialect::Ascii)
+}
+
+/// `omega ^ expr` as BOCF text, or `None` outside the convertible range.
+///
+/// [`exp_term`] is the reference's `omega ^`, so an exponent that BOCF can
+/// name does not have to be expanded back into TBMS rows.
+pub fn omega_pow_ascii(n: &Btbm, expr: &Expr) -> Option<String> {
+    let term = term_of(n, expr)?;
+    Some(render(&exp_term(&term), Dialect::Ascii))
+}
+
+/// `omega ^ expr` as BOCF in LaTeX, for the mixed-TBMS panel.
+pub fn omega_pow_latex(n: &Btbm, expr: &Expr) -> Option<String> {
+    let term = term_of(n, expr)?;
+    Some(render_display(&exp_term(&term), &mut Caches::default()))
+}
+
 /// The LaTeX bounds around the ordinal at `value`, taken from the two
 /// hand-written points it sits between; the caller prints `lower < X < upper`.
 pub fn bocf_bounds(value: f64, n: &Btbm, expr: &Expr) -> Option<(&'static str, &'static str)> {
@@ -1360,12 +1380,6 @@ pub fn veblen_latex(n: &Btbm, expr: &Expr) -> Option<String> {
     let term = term_of(n, expr)?;
     let s = render_veblen_rec(&term, &mut Caches::default());
     (!s.is_empty()).then_some(s)
-}
-
-/// The reference implementation's own ASCII rendering, for diffing.
-#[cfg(test)]
-fn bocf_ascii(n: &Btbm, expr: &Expr) -> Option<String> {
-    convert(n, expr, Dialect::Ascii)
 }
 
 #[cfg(test)]

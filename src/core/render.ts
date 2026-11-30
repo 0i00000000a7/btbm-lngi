@@ -3,8 +3,11 @@ import {
     bocfBounds,
     bocfLatex,
     dbms,
-    oneY,
+    mixedTbmsText,
+    omnText,
+    omegaYText,
     renderOrdinal,
+    tbmsText,
     veblenLatex,
     vulcanizText,
     zeroY,
@@ -122,7 +125,7 @@ export function readingHtml(reading: { latex: boolean; term: string }): string {
               throwOnError: false,
               strict: false,
           })
-        : reading.term.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        : escapeHtml(reading.term);
     readingMemo.set(reading.term, html);
     return html;
 }
@@ -166,17 +169,49 @@ export function renderMode(
     return html;
 }
 
+function escapeHtml(text: string): string {
+    return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/**
+ * A converted term that is a plain string rather than markup (the sequences
+ * and the TBMS matrices); `null` means the conversion declined, so the BTBMS
+ * form is drawn instead.
+ */
+function convertedText(text: string | null, plain: string, cols: number): string {
+    return text === null ? renderOrdinal(plain, 'index', false, cols) : escapeHtml(text);
+}
+
+/**
+ * Like [`convertedText`], but the conversion is LaTeX and goes through KaTeX.
+ *
+ * The caller caches by term, so this runs once per distinct ordinal; the
+ * fallback stays plain text, since typesetting a long matrix every frame is
+ * what once cost this app most of its frame rate.
+ */
+function convertedMath(text: string | null, plain: string, cols: number): string {
+    return text === null
+        ? renderOrdinal(plain, 'index', false, cols)
+        : katex.renderToString(text, { output: 'html', throwOnError: false, strict: false });
+}
+
 function renderFresh(mode: DisplayMode, plain: string, cols: number, value: number): string {
     switch (mode) {
         case 'bocf':
         case 'veblen':
             return renderConverted(plain, mode, cols, value);
+        case 'tbms':
+            return convertedText(tbmsText(plain, cols), plain, cols);
+        case 'tbmsmixed':
+            return convertedMath(mixedTbmsText(plain, cols, true), plain, cols);
+        case 'omn':
+            return convertedText(omnText(plain, cols), plain, cols);
         case 'zeroy':
             return zeroY(plain) ?? renderOrdinal(plain, 'index', false, cols);
         case 'dbms':
-            return dbms(plain) ?? renderOrdinal(plain, 'index', false, cols);
+            return dbms(plain, cols) ?? renderOrdinal(plain, 'index', false, cols);
         case 'y1':
-            return oneY(plain) ?? renderOrdinal(plain, 'index', false, cols);
+            return convertedText(omegaYText(plain, cols), plain, cols);
         case 'vulcaniz':
             return vulcanizText(plain) ?? renderOrdinal(plain, 'index', false, cols);
         default:
