@@ -10,8 +10,8 @@
 ///
 /// Baked into the generated table: converting a long ordinal costs
 /// milliseconds and the app would need one per row, so the build does them all
-/// once. Only the notations that reach far enough are stored: BOCF, Veblen and
-/// 1-Y.
+/// once. Only the notations that reach far enough are stored: BOCF, Veblen,
+/// ωMN and ω-Y.
 pub struct Reading {
     /// Short notation name, as the chip shows it.
     pub label: &'static str,
@@ -37,8 +37,14 @@ pub struct Milestone {
 
 use crate::{Btbm, Expr};
 
-/// The readings the converters produce for an ordinal, strongest notation
-/// first: BOCF, then Veblen, then 1-Y.
+/// The readings the converters produce for an ordinal, in the order the chips
+/// are shown: the two weaker systems first — BOCF, then Veblen — and then the
+/// two the ω-Y side reaches, ωMN and ω-Y itself.
+///
+/// 1-Y is not stored: below the branch point it agrees with ω-Y term for term,
+/// and it does not reach above it, so the chip only repeated the ω-Y one. ωMN
+/// is left out before `1,3` (SHO) for the same reason — there it is a plain
+/// successor chain and ω-Y already says it.
 ///
 /// Used by the milestone generator; the app reads the baked table instead of
 /// converting anything at startup.
@@ -50,8 +56,13 @@ pub fn readings_for(n: &Btbm, e: &Expr) -> Vec<(&'static str, bool, String)> {
     if let Some(term) = crate::bocf::veblen_latex(n, e) {
         out.push(("Veblen", true, term));
     }
-    if let Some(term) = crate::convert::one_y(n, e) {
-        out.push(("1-Y", false, term));
+    if n.compare(e, &crate::convert::sho()) != std::cmp::Ordering::Less {
+        if let Some(term) = crate::hub::omn(n, e, None) {
+            out.push(("ωMN", false, term));
+        }
+    }
+    if let Some(term) = crate::convert::omega_y(n, e, None) {
+        out.push(("ω-Y", false, term));
     }
     out
 }
@@ -65,136 +76,25 @@ pub fn readings_for(n: &Btbm, e: &Expr) -> Vec<(&'static str, bool, String)> {
 ///
 /// Edited from the developer page, or here; either way the table has to be
 /// regenerated.
+///
+/// Above `(0)(1^(2,1))` the converter stops, so a reading there is written by
+/// hand rather than computed. `(0)(1^(2,2))` and `(0)(1^(2,2),1)(2^(3,3),2)`
+/// are named from the ω-Y side; MHO is the clearest case of the other kind:
+/// `1,ω` is the ω-Y limit reached through an embedding, and what lies between
+/// the two is not known.
 pub const EXTRA_READINGS: &[(&str, &[Reading])] = &[
     // Written by the developer page (dev.html); edit there and press Rebuild.
-    ("(0)(1^(2))(2,1,1)(1,1,1,1)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,4,9,13,8,17,24,16" },
-    ]),
-    ("(0)(1^(2))(2,1,1)(1^(4))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,4,9,13,8,17,24,17" },
-    ]),
-    ("(0)(1^(2))(2,1,1)(2)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,4,9,13,8,17,24,18" },
-    ]),
-    ("(0)(1^(2))(2,1,1,1)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,4,9,13,8,17,25" },
-    ]),
-    ("(0)(1^(2))(2,1,1)(3^(4))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,4,9,13,8,17,24,37" },
-    ]),
-    ("(0)(1^(2))(2,1^(3))(1^(4))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,5,5" },
-    ]),
-    ("(0)(1^(2))(2,1^(3))(2)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,6" },
-    ]),
-    ("(0)(1^(2))(2,2)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,10" },
-    ]),
-    ("(0)(1^(2))(2,2)(1^(4))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,10,4,9,13,18,9" },
-    ]),
-    ("(0)(1^(2))(2,2)(1,1)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,10,4,9" },
-    ]),
-    ("(0)(1^(2))(2,2)(1,1,1)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,10,4,9,13,18,8" },
-    ]),
-    ("(0)(1^(2))(2,2)(3^(4))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,10,4,9,13,18,26" },
-    ]),
-    ("(0)(1^(2))(2,2,1)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,10,4,9,13,19" },
-    ]),
-    ("(0)(1^(2))(2,2,1^(3))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,10,4,9,13,19,9" },
-    ]),
-    ("(0)(1^(2))(2,2,1^(3))(2,1^(4))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,10,4,9,13,19,13,9" },
-    ]),
-    ("(0)(1^(2))(2,2,1^(3))(2,2)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,10,4,9,13,19,18" },
-    ]),
-    ("(0)(1^(2))(2,2,1^(3))(3,3,1^(4))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,10,4,9,13,19,27,9" },
-    ]),
-    ("(0)(1^(2))(2,2,2)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,10,4,9,13,20" },
-    ]),
-    ("(0)(1^(2))(2^(3))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,10,5" },
-    ]),
-    ("(0)(1^(2))(2^(3))(3^(4))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,10,14,5" },
-    ]),
-    ("(0)(1^(2),1)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,11" },
-    ]),
-    ("(0)(1^(2),1)(2^(3),2)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,11,18" },
-    ]),
-    ("(0)(1^(2),1)(1^(3),1)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,11,11" },
-    ]),
-    ("(0)(1^(2),1)(2^(3))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,11,16,5" },
-    ]),
-    ("(0)(1^(2),1)(2,2)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,11,16" },
-    ]),
-    ("(0)(1^(2),1)(2^(3),1)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,11,17" },
-    ]),
-    ("(0)(1^(2),1,1)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,11,19" },
-    ]),
-    ("(0)(1^(2),1,1,1)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,11,19,35" },
-    ]),
-    ("(0)(1^(2),1^(2))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,12" },
-    ]),
-    ("(0)(1^(2),1^(2),1)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,12,16,24" },
-    ]),
-    ("(0)(1^(2),1^(2),1^(2))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,7,12,16,25" },
-    ]),
-    ("(0)(1^(2)(2))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,8" },
-    ]),
-    ("(0)(1^(2)(2),1)", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,8,7,11" },
-    ]),
-    ("(0)(1^(2)(2),1^(2))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,8,7,12" },
-    ]),
-    ("(0)(1^(2)(2),1^(2)(2))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,8,7,12,17" },
-    ]),
-    ("(0)(1^(2)(2)(2))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,8,8" },
-    ]),
-    ("(0)(1^(2)(3))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,8,9" },
-    ]),
-    ("(0)(1^(2)(3)(4))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,8,9,10" },
-    ]),
-    ("(0)(1^(2)(3,3))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,8,9,11" },
-    ]),
-    ("(0)(1^(2)(3,3,3))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,8,9,11,15" },
-    ]),
-    ("(0)(1^(2)(3^(4)))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,8,9,12" },
-    ]),
-    ("(0)(1^(2)(3^(4)(5)))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,8,9,12,15,16,19" },
-    ]),
     ("(0)(1^(2,1))", &[
-        Reading { label: "1-Y", latex: false, term: "1,3,4,2,5,8,10" },
+        Reading { label: "ω-Y", latex: false, term: "1,3,4,2,5,8,10" },
+    ]),
+    ("(0)(1^(2,2))", &[
+        Reading { label: "ω-Y", latex: false, term: "1,3,8,9,2,5,13,21,25" },
+    ]),
+    ("(0)(1^(2,2),1)(2^(3,3),2)", &[
+        Reading { label: "ω-Y", latex: false, term: "1,3,9" },
+    ]),
+    ("(0)(1^(2,2)(2)(4)(4))", &[
+        Reading { label: "ω-Y", latex: false, term: "1,ω" },
     ]),
 ];
 
@@ -270,7 +170,7 @@ pub const ENTRIES: &[(&str, &str, &str)] = &[
     ("(0)(1,1)(2,2)(3,3)", "", "Fun fact: this one was reached while its author was on a plane back to Hong Kong."),
     ("(0)(1,1)(2,2)(3,3)(4,4)", "", "Why is this taking so long?"),
     ("(0)(1,1,1)", "", "BO — the start of the 3-row BMS series."),
-    ("(0)(1,1,1)(2,1)", "", "BMS upgrades here; ω-Y and everything above 1-Y does not, yet."),
+    ("(0)(1,1,1)(2,1)", "", "BMS upgrades here; ω-Y does not, yet."),
     ("(0)(1,1,1)(2,1)(1,1)(4,4,4)(5,4)", "", "The true upgrading point of Y sequences."),
     ("(0)(1,1,1)(2,1)(1,1,1)", "", "The result of the upgrade."),
     ("(0)(1,1,1)(2,1)(3,3)", "", "TFBO — the limit of Buchholz's OCF."),
@@ -432,8 +332,9 @@ pub const ENTRIES: &[(&str, &str, &str)] = &[
     ("(0)(1^(2)(3^(4)))", "", ""),
     ("(0)(1^(2)(3^(4)(5)))", "", ""),
     ("(0)(1^(2,1))", "", ""),
-    ("(0)(1^(2,2),1,1)", "", "1-Y(1,3,9)."),
-    ("(0)(1^(2,2)(3,2)(4))", "", "MHO (Medium Hydra Ordinal) — the limit of ω-Y."),
+    ("(0)(1^(2,2))", "", ""),
+    ("(0)(1^(2,2),1)(2^(3,3),2)", "", ""),
+    ("(0)(1^(2,2)(2)(4)(4))", "", "MHO (Medium Hydra Ordinal) — the limit of ω-Y."),
     ("(0)(1^(2^(3)))", "", "One more nesting level: the next member of the chain whose supremum is LIMIT."),
     ("(0)(1^(2^(3^(4))))", "", "Another level."),
     ("(0)(1^(2^(3^(4^(5)))))", "", "Another level."),

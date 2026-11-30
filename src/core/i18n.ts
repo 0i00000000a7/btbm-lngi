@@ -1,6 +1,6 @@
 /**
  * Tiny translation table: English is the source string, Chinese is looked up by
- * it. Notation names (BOCF, Veblen, 0-Y, DBMS, 1-Y/ω-Y, BTBMS) are the same in
+ * it. Notation names (BOCF, Veblen, 0-Y, DBMS, ω-Y, BTBMS) are the same in
  * both languages and are not listed here.
  */
 export type Lang = 'en' | 'zh';
