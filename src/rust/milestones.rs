@@ -266,7 +266,7 @@ pub const ENTRIES: &[(&str, &str, &str)] = &[
     ("(0)(1,1,1,1,1,1)", "", "QiSSO (Quin Sequence System Ordinal)."),
     ("(0)(1,1,1,1,1,1,1)", "", ""),
     ("(0)(1,1,1,1,1,1,1,1)", "", ""),
-    ("(0)(1^(2))", "", "SHO (Small Hydra Ordinal). It may be the PTO of Z<sub>2</sub>, but that is unproven."),
+    ("(0)(1^(2))", "", "SHO (Small Hydra Ordinal) = PTO(Z<sub>2</sub>). <a href=\"https://github.com/apgoucher/z2_eq_bm4\" target=\"_blank\" rel=\"noopener\">Lean proof</a>"),
     ("(0)(1^(2))(0)", "", "SHO+1."),
     ("(0)(1^(2))(1)", "", ""),
     ("(0)(1^(2))(1)(3,3)", "", ""),

@@ -195,13 +195,60 @@ function convertedMath(text: string | null, plain: string, cols: number): string
         : katex.renderToString(text, { output: 'html', throwOnError: false, strict: false });
 }
 
+/**
+ * TBMS writes an exponent as `^(...)`; HTML has a superscript and the rest of
+ * the app already uses one for the same idea, so the caret form is turned into
+ * `<sup>` instead of being shown literally.
+ *
+ * The exponent is a whole term — a run of columns — so it is read the way the
+ * notation is written: a column is `(entry, entry, …)`, an entry is digits with
+ * an optional `^term`, and the exponent ends where the next `,` or `)` of the
+ * enclosing column begins.
+ */
+function tbmsSuperscript(text: string): string {
+    let i = 0;
+
+    const term = (): string => {
+        let out = '';
+        while (text[i] === '(') out += column();
+        return out;
+    };
+
+    const column = (): string => {
+        let out = '(';
+        i++;
+        for (;;) {
+            while (i < text.length && !',^)'.includes(text[i])) out += escapeHtml(text[i++]);
+            if (text[i] === '^') {
+                i++;
+                out += `<sup>${term()}</sup>`;
+            } else if (text[i] === ',') {
+                out += ',';
+                i++;
+            } else {
+                out += ')';
+                i++;
+                return out;
+            }
+        }
+    };
+
+    return term();
+}
+
+/** The TBMS form of a term as markup, or `null` past its ceiling. */
+export function tbmsHtml(plain: string, cols: number): string | null {
+    const text = tbmsText(plain, cols);
+    return text === null ? null : tbmsSuperscript(text);
+}
+
 function renderFresh(mode: DisplayMode, plain: string, cols: number, value: number): string {
     switch (mode) {
         case 'bocf':
         case 'veblen':
             return renderConverted(plain, mode, cols, value);
         case 'tbms':
-            return convertedText(tbmsText(plain, cols), plain, cols);
+            return tbmsHtml(plain, cols) ?? renderOrdinal(plain, 'index', false, cols);
         case 'tbmsmixed':
             return convertedMath(mixedTbmsText(plain, cols, true), plain, cols);
         case 'omn':
