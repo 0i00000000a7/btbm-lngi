@@ -4,9 +4,10 @@
 //! `lngi.js`, but with the BTBMS notation in place of omega-Y, and without
 //! omega-Y's `boost` handling.
 //!
-//! The time curve is the reference log curve below `(0)(1^(2))` (suspected
-//! PTO(Z_2)) and runs at twice the pace above it, so the stretch from SHO to
-//! the limit of omega-Y plays out in months rather than millennia. SHO is only
+//! The time curve is the reference log curve below `(0)(1^(2))` — the PTO of
+//! Z_2, proved in Lean by `apgoucher/z2_eq_bm4` — and runs at twice the pace
+//! above it, so the stretch from SHO to the limit of omega-Y plays out in
+//! months rather than millennia. SHO is only
 //! the first term of the fundamental sequence of the notation's top element
 //! `Limit`, not the limit of BTBMS, so it gets no dwell time of its own.
 //!
@@ -31,7 +32,7 @@ pub const START_MS: f64 = 1_791_309_600_000.0;
 /// `x = log10(1 + t/864000)/2 + 2`.
 const TIME_SCALE_MS: f64 = 864_000.0;
 
-/// The value where the curve speeds up: `(0)(1^(2))`, the suspected PTO(Z_2).
+/// The value where the curve speeds up: `(0)(1^(2))`, the PTO(Z_2).
 ///
 /// Everything up to and including SHO keeps its reference time, so the knee
 /// sits exactly on SHO's arrival moment.
@@ -149,7 +150,7 @@ pub fn remarkable_value(t0_ms: f64, t1_ms: f64) -> Option<f64> {
 /// the notation's top element `Limit`, i.e. `family(k) = Limit[k-1]`
 /// (the JS `infinity_FS(k-1)` in the local reference `BTBM.ts`). So walking
 /// along `family` means walking up the cofinal sequence of `Limit` toward
-/// `Limit` itself. `(0)(1^(2))` (suspected PTO(Z_2)) is only `Limit[1]`, the
+/// `Limit` itself. `(0)(1^(2))` (PTO(Z_2)) is only `Limit[1]`, the
 /// first term of that chain -- **not** the limit of BTBMS.
 pub fn family(k: i64) -> Expr {
     if k <= 1 {

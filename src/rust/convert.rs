@@ -420,7 +420,7 @@ pub fn one_y(n: &Btbm, expr: &Expr) -> Option<String> {
     Some(join_values(&one_y_values(&m)?))
 }
 
-/// `(0)(1^(2))`, SHO — the suspected `PTO(Z_2)` — where the walk speeds up.
+/// `(0)(1^(2))`, SHO — `PTO(Z_2)` — where the walk speeds up.
 pub(crate) fn sho() -> Expr {
     vec![
         Vec::new(),
@@ -560,7 +560,7 @@ pub fn vulcaniz(n: &Btbm, expr: &Expr) -> Option<String> {
 /// One row of an expression with the numbers as the display prints them
 /// (`value + 1`), so that the shifts below read the way the notation is
 /// written. An empty column stays empty and prints as `(0)`.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 struct Node {
     value: i64,
     height: Ast,
@@ -717,9 +717,35 @@ fn column(
             .collect();
         return format!("({})", rows.join(","));
     }
-    // The first row carries a height: the whole column collapses into it, and
-    // the rows add up.
-    sup(col[0].value, sum(col), latex)
+    // A row that repeats the first row's height adds up into its exponent, and
+    // so does the plain `1` row, which contributes `(0)`:
+    // `(1^(2),1^(2))` is `1^(ω+ω)` and `(1^(2),1)` is `1^(ω+1)`. Anything else
+    // — a different height, or a higher plain entry — is a term of its own and
+    // keeps its own entry.
+    let head_height = &col[0].height;
+    if col[1..].iter().all(|row| {
+        row.height == *head_height || (row.height.is_empty() && row.value == 1)
+    }) {
+        return sup(col[0].value, sum(col), latex);
+    }
+    // The first row carries a height, so it becomes the head entry; a later
+    // row with a height of its own keeps its own entry, and a plain `1` row
+    // adds `(0)` to the head.
+    let mut head = f(&col[0].height);
+    let mut parts = vec![String::new()];
+    for row in &col[1..] {
+        if row.height.is_empty() {
+            if row.value == 1 {
+                head.push_str(&f(&row.height));
+            } else {
+                parts.push(row.value.to_string());
+            }
+        } else {
+            parts.push(row_sup(row.value, f(&row.height), latex));
+        }
+    }
+    parts[0] = row_sup(col[0].value, head, latex);
+    format!("({})", parts.join(","))
 }
 
 /// `omega^norm(height)`, or `(0)` for the empty height (one row).
@@ -1165,6 +1191,18 @@ mod tests {
             ("(0)(1^(2),1^(2))", "(0)(1^(0)(1)(0)(1))"),
             ("(0)(1^(2)(2))", "(0)(1^(0)(1)(1))"),
             ("(0)(1^(2)(3))", "(0)(1^(0)(1)(2))"),
+            (
+                "(0)(1^(2)(2))(2,1^(3))(1^(4))(2^(5),1^(3)(3))",
+                "(0)(1^(0)(1)(1))(2,1^(0)(1))(1^(0)(1))(2^(0)(1),1^(0)(1)(1))",
+            ),
+            (
+                "(0)(1^(2)(2))(2^(3),2^(3))",
+                "(0)(1^(0)(1)(1))(2^(0)(1)(0)(1))",
+            ),
+            (
+                "(0)(1^(2)(2))(2^(3),2^(3))(3^(4),2)",
+                "(0)(1^(0)(1)(1))(2^(0)(1)(0)(1))(3^(0)(1),2)",
+            ),
         ];
         for (src, want) in cases {
             assert_eq!(

@@ -407,6 +407,13 @@ a.ghost {
     line-height: 1.55;
 }
 
+/* References cited by a description, e.g. the Lean proof of PTO(Z_2). */
+.milestone-desc a {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
 /*
  * The landmark in the weaker notations: a wrapped row of chips, so the same
  * ordinal can be compared across systems at a glance.
@@ -1148,6 +1155,11 @@ a.ghost {
     gap: 10px;
     flex-wrap: wrap;
     min-height: 1.5em;
+}
+
+/* The searched ordinal's readings; the block gap already spaces them. */
+.search-translations {
+    margin: 0;
 }
 
 .search-when {

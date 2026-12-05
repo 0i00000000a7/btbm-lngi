@@ -1,20 +1,24 @@
 <script setup lang="ts" vapor>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { ZERO_TEXT, readingHtml } from './core/render';
+import { ZERO_TEXT, readingHtml, tbmsHtml } from './core/render';
 import HtmlBlock from './components/HtmlBlock.vue';
 import OrdinalBox from './components/OrdinalBox.vue';
 import {
     DISPLAY_MODES,
     START_MS,
+    bocfLatex,
     lngiLevels,
     lngiStep,
     milestoneRows,
     type MilestoneRow,
+    omnText,
+    omegaYText,
     ordinalAtValue,
     remarkableValue,
     renderOrdinal,
     searchOrdinal,
     timeAtValue,
+    veblenLatex,
     type DisplayMode,
 } from './core/wasm';
 import {
@@ -916,6 +920,30 @@ const searchAway = computed(() =>
 );
 
 /**
+ * The searched ordinal in the weaker notations, when the text is one.
+ *
+ * Each conversion costs milliseconds on a deep term, so this runs once per
+ * debounced query rather than per frame — the same debounce the search itself
+ * relies on. A notation that declines (past its ceiling) is simply left out.
+ */
+const searchReadings = computed(() => {
+    if (search.value.state !== 'found') return [];
+    const plain = searchQuery.value.trim();
+    const cols = maxColumns.value;
+    const out: { label: string; html: string }[] = [];
+    const add = (label: string, term: string | null, latex: boolean) => {
+        if (term) out.push({ label, html: readingHtml({ latex, term }) });
+    };
+    add('BOCF', bocfLatex(plain), true);
+    add('Veblen', veblenLatex(plain), true);
+    const tbms = tbmsHtml(plain, cols);
+    if (tbms !== null) out.push({ label: 'TBMS', html: tbms });
+    add('ωMN', omnText(plain, cols), false);
+    add('ω-Y', omegaYText(plain, cols), false);
+    return out;
+});
+
+/**
  * Date browser: the roundest ordinal inside a day, a month or a year.
  *
  * "Round" is measured by the value's denominator, so the answer is a landmark
@@ -1576,6 +1604,19 @@ function startResizeWidth(panel: { width: number }, e: PointerEvent) {
                                 {{ t('↩ jump to 10 real seconds before this landmark') }}
                             </button>
                         </template>
+                    </div>
+                    <div
+                        v-if="searchReadings.length"
+                        class="milestone-translations search-translations"
+                    >
+                        <span
+                            v-for="reading in searchReadings"
+                            :key="reading.label"
+                            class="milestone-translation"
+                        >
+                            <span class="milestone-notation">{{ reading.label }}</span>
+                            <HtmlBlock :html="reading.html" />
+                        </span>
                     </div>
                 </div>
 
