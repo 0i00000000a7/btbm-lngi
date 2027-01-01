@@ -224,24 +224,27 @@ pub fn zero_y(plain: &str) -> Option<String> {
 /// The ordinal as DBMS, e.g. `()(,1)(,2,1)`.
 ///
 /// Read off the ω-Y mountain, so it is complete in ω-Y; the range it inherits
-/// is the BTBMS↔ω-Y one: `None` at or above `(0)(1^(2,1))`.
+/// is the BTBMS↔ω-Y one: `None` at or above the ω-Y limit MHO,
+/// `(0)(1^(2,2)(3))`.
 #[wasm_bindgen]
 pub fn dbms(plain: &str, max_cols: u32) -> Option<String> {
+    crate::graded::budget::reset();
     let n = Btbm::new();
     let e = n.from_display(plain).ok()?;
     convert::dbms(&n, &e, cap(max_cols))
 }
 
-/// The ordinal as a 1-Y sequence, e.g. `1,2,4,8`.
+/// The ordinal as a 1-Y sequence, e.g. `1,4`.
 ///
-/// 1-Y and ω-Y are different systems that agree up to the limit of
-/// `1,3,9,27,81,243,729,…` (proved by two embeddings, one each way);
-/// `None` from SHO up, where neither can be reached from BTBMS.
+/// Read from the ω-Y sequence by 1-Y normalization. `None` where the ω-Y
+/// converter declines or the ordinal reaches ω-Y `1,4` (`(0)(1^(2,2)(2))`),
+/// the end of the 1-Y initial segment.
 #[wasm_bindgen]
-pub fn one_y(plain: &str) -> Option<String> {
+pub fn one_y(plain: &str, max_cols: u32) -> Option<String> {
+    crate::graded::budget::reset();
     let n = Btbm::new();
     let e = n.from_display(plain).ok()?;
-    convert::one_y(&n, &e)
+    convert::one_y_exact(&n, &e, cap(max_cols))
 }
 
 /// The ordinal as a Vulcaniz sequence, e.g. `1,2,4,4`.
@@ -279,17 +282,22 @@ pub fn mixed_tbms(plain: &str, max_cols: u32, latex: bool) -> Option<String> {
     convert::mixed_tbms(&n, &e, cap(max_cols), latex)
 }
 
-/// The ordinal as ωMN, e.g. `()(,,1)` for `(0)(1^(2))`.
+/// The ordinal as 2MN, e.g. `()(,,1)` for `(0)(1^(2))`.
+///
+/// Only terms strictly before ω-Y `1,4` are converted; past that the mountain
+/// bijection is not trusted and this declines.
 ///
 /// Below `(0)(1^(2))(2)` the whole term is converted; above it only the first
-/// 35 columns are, silently, which keeps the cost inside a frame however wide
-/// the term gets. ω-Y reads the same prefix.
+/// 40 columns, nested heights included, are, silently, and strictly after
+/// `(0)(1^(2,1),1,1)(2^(3,1),2,2)` only the first 20, which keeps the cost
+/// bounded however deep the term gets. ω-Y reads the same prefix.
 ///
-/// `None` at or above `(0)(1^(2,1))`, and for the few terms outside the
-/// converter's domain (heights that are not sealed, and non-canonical
-/// concatenations), where the caller falls back to the BTBMS form.
+/// `None` at or above `(0)(1^(2,2)(2))` (ω-Y `1,4`), and for the few terms
+/// outside the converter's domain (non-canonical concatenations), where the
+/// caller falls back to the BTBMS form.
 #[wasm_bindgen]
 pub fn omn(plain: &str, max_cols: u32) -> Option<String> {
+    crate::graded::budget::reset();
     let n = Btbm::new();
     let e = n.from_display(plain).ok()?;
     hub::omn(&n, &e, cap(max_cols))
@@ -298,15 +306,22 @@ pub fn omn(plain: &str, max_cols: u32) -> Option<String> {
 /// The ordinal as an ω-Y sequence, e.g. `1,3,4,2,5,8,9,12`.
 ///
 /// Below SHO this is the old 1-Y pass, which agrees with ω-Y there and is much
-/// cheaper; above it the exact converter runs through the ωMN mountain, over
-/// the same range as [`omn`]. That range ends at `1,3,4,2,5,8,10`, which is
-/// before `1,4` — the point where the mountain reading itself stops being
-/// trustworthy.
+/// cheaper. Above it the hub converter runs first, and where it declines the
+/// generic graded-letter converter continues to MHO, the ω-Y limit
+/// `(0)(1^(2,2)(3))`. Past MHO this declines.
 #[wasm_bindgen]
 pub fn omega_y(plain: &str, max_cols: u32) -> Option<String> {
+    crate::graded::budget::reset();
     let n = Btbm::new();
     let e = n.from_display(plain).ok()?;
     convert::omega_y(&n, &e, cap(max_cols))
+}
+
+/// Whether the most recent `omega_y`, `dbms`, `one_y` or `omn` call ran out
+/// of its conversion budget instead of declining.
+#[wasm_bindgen]
+pub fn conversion_timed_out() -> bool {
+    crate::graded::budget::aborted()
 }
 
 /// `max_cols` as the core wants it: `None` for "no cap".

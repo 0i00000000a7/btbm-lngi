@@ -407,6 +407,13 @@ a.ghost {
     line-height: 1.55;
 }
 
+/* References cited by a description, e.g. the Lean proof of PTO(Z_2). */
+.milestone-desc a {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
 /*
  * The landmark in the weaker notations: a wrapped row of chips, so the same
  * ordinal can be compared across systems at a glance.
@@ -430,9 +437,8 @@ a.ghost {
 }
 
 /*
- * No `text-transform: uppercase` here: it would turn ωMN and ω-Y into ΩMN and
- * Ω-Y, which are different notations. Labels are written the way they should
- * read.
+ * No `text-transform: uppercase` here: it would turn ω-Y into Ω-Y, which is
+ * a different notation. Labels are written the way they should read.
  */
 .milestone-notation {
     flex: none;
@@ -1148,6 +1154,11 @@ a.ghost {
     gap: 10px;
     flex-wrap: wrap;
     min-height: 1.5em;
+}
+
+/* The searched ordinal's readings; the block gap already spaces them. */
+.search-translations {
+    margin: 0;
 }
 
 .search-when {

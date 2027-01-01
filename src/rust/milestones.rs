@@ -11,7 +11,7 @@
 /// Baked into the generated table: converting a long ordinal costs
 /// milliseconds and the app would need one per row, so the build does them all
 /// once. Only the notations that reach far enough are stored: BOCF, Veblen,
-/// ωMN and ω-Y.
+/// 2MN and ω-Y.
 pub struct Reading {
     /// Short notation name, as the chip shows it.
     pub label: &'static str,
@@ -39,10 +39,10 @@ use crate::{Btbm, Expr};
 
 /// The readings the converters produce for an ordinal, in the order the chips
 /// are shown: the two weaker systems first — BOCF, then Veblen — and then the
-/// two the ω-Y side reaches, ωMN and ω-Y itself.
+/// two the ω-Y side reaches, 2MN and ω-Y itself.
 ///
 /// 1-Y is not stored: below the branch point it agrees with ω-Y term for term,
-/// and it does not reach above it, so the chip only repeated the ω-Y one. ωMN
+/// and it does not reach above it, so the chip only repeated the ω-Y one. 2MN
 /// is left out before `1,3` (SHO) for the same reason — there it is a plain
 /// successor chain and ω-Y already says it.
 ///
@@ -58,7 +58,7 @@ pub fn readings_for(n: &Btbm, e: &Expr) -> Vec<(&'static str, bool, String)> {
     }
     if n.compare(e, &crate::convert::sho()) != std::cmp::Ordering::Less {
         if let Some(term) = crate::hub::omn(n, e, None) {
-            out.push(("ωMN", false, term));
+            out.push(("2MN", false, term));
         }
     }
     if let Some(term) = crate::convert::omega_y(n, e, None) {
@@ -77,11 +77,10 @@ pub fn readings_for(n: &Btbm, e: &Expr) -> Vec<(&'static str, bool, String)> {
 /// Edited from the developer page, or here; either way the table has to be
 /// regenerated.
 ///
-/// Above `(0)(1^(2,1))` the converter stops, so a reading there is written by
-/// hand rather than computed. `(0)(1^(2,2))` and `(0)(1^(2,2),1)(2^(3,3),2)`
-/// are named from the ω-Y side; MHO is the clearest case of the other kind:
-/// `1,ω` is the ω-Y limit reached through an embedding, and what lies between
-/// the two is not known.
+/// At the ω-Y limit `(0)(1^(2,2)(3))` the converter stops, so a reading there
+/// is written by hand rather than computed. MHO is named from the ω-Y side:
+/// `(0)(1^(2,2)(3))` is the ω-Y limit (`1,ω`), as confirmed by the full
+/// BTBMS ↔ ω-Y converter.
 pub const EXTRA_READINGS: &[(&str, &[Reading])] = &[
     // Written by the developer page (dev.html); edit there and press Rebuild.
     ("(0)(1^(2,1))", &[
@@ -90,10 +89,10 @@ pub const EXTRA_READINGS: &[(&str, &[Reading])] = &[
     ("(0)(1^(2,2))", &[
         Reading { label: "ω-Y", latex: false, term: "1,3,8,9,2,5,13,21,25" },
     ]),
-    ("(0)(1^(2,2),1)(2^(3,3),2)", &[
+    ("(0)(1^(2,2),1)", &[
         Reading { label: "ω-Y", latex: false, term: "1,3,9" },
     ]),
-    ("(0)(1^(2,2)(2)(4)(4))", &[
+    ("(0)(1^(2,2)(3))", &[
         Reading { label: "ω-Y", latex: false, term: "1,ω" },
     ]),
 ];
@@ -151,11 +150,11 @@ pub const ENTRIES: &[(&str, &str, &str)] = &[
     ("(0)", "", "First successor ordinal — the journey starts here."),
     ("(0)(0)", "", "Second successor ordinal — and it already takes over 30 minutes to reach the next one."),
     ("(0)(0)(0)", "", "Fun fact: this site has changed a lot since the first release, but it still keeps its style."),
-    ("(0)(1)", "", "First limit ordinal — still painfully slow."),
+    ("(0)(1)", "", "First limit ordinal — still painfully slow. This is PTO(Q), the proof-theoretic ordinal of Robinson arithmetic."),
     ("(0)(1)(0)", "", "First successor of the first limit ordinal. Reaching a new ordinal now takes hours."),
     ("(0)(1)(1)", "", "Growth rate of Conway's Chained Array Notation."),
     ("(0)(1)(2)", "", "Growth rate of linear array notations."),
-    ("(0)(1,1)", "", "SCO (Small Cantor Ordinal) — the proof-theoretic ordinal of Peano arithmetic, and the limit of PrSS."),
+    ("(0)(1,1)", "", "SCO (Small Cantor Ordinal) — the proof-theoretic ordinal of Peano arithmetic, and the limit of PrSS. It is PTO(Π<sup>1</sup><sub>0</sub>-CA<sub>0</sub>): Sigmoid and GPT-6.3 Astra proved the row correspondence on 2026-12-12, with a <a href=\"https://github.com/hzyhhzy/proof-theoretic-ordinal-results\" target=\"_blank\" rel=\"noopener\">Lean 4 formalization</a>."),
     ("(0)(1,1)(2,1)", "", "CO (Cantor Ordinal)."),
     ("(0)(1,1)(2,1)(2,1)", "", "LCO (Large Cantor Ordinal)."),
     ("(0)(1,1)(2,1)(2,1)(2,1)", "", "Getting closer and closer."),
@@ -169,7 +168,7 @@ pub const ENTRIES: &[(&str, &str, &str)] = &[
     ("(0)(1,1)(2,2)(3,1)(4,4)", "", "The endgame of Ordinal Markup."),
     ("(0)(1,1)(2,2)(3,3)", "", "Fun fact: this one was reached while its author was on a plane back to Hong Kong."),
     ("(0)(1,1)(2,2)(3,3)(4,4)", "", "Why is this taking so long?"),
-    ("(0)(1,1,1)", "", "BO — the start of the 3-row BMS series."),
+    ("(0)(1,1,1)", "", "BO — the start of the 3-row BMS series. PTO(Π<sup>1</sup><sub>1</sub>-CA<sub>0</sub>)."),
     ("(0)(1,1,1)(2,1)", "", "BMS upgrades here; ω-Y does not, yet."),
     ("(0)(1,1,1)(2,1)(1,1)(4,4,4)(5,4)", "", "The true upgrading point of Y sequences."),
     ("(0)(1,1,1)(2,1)(1,1,1)", "", "The result of the upgrade."),
@@ -235,7 +234,7 @@ pub const ENTRIES: &[(&str, &str, &str)] = &[
     ("(0)(1,1,1)(2,2,2)(3,3,3)", "", ""),
     ("(0)(1,1,1)(2,2,2)(3,3,3)(4,4,4)", "", ""),
     ("(0)(1,1,1)(2,2,2)(3,3,3)(4,4,4)(5,5,5)", "", ""),
-    ("(0)(1,1,1,1)", "", "TSSO (Trio Sequence System Ordinal) — 4-row matrices begin."),
+    ("(0)(1,1,1,1)", "", "TSSO (Trio Sequence System Ordinal) — 4-row matrices begin. PTO(Π<sup>1</sup><sub>2</sub>-CA<sub>0</sub>)."),
     ("(0)(1,1,1,1)(1,1,1,1)", "", ""),
     ("(0)(1,1,1,1)(2,1)(1,1,1)", "", "The first layer of upgrading."),
     ("(0)(1,1,1,1)(2,1)(1,1,1,1)", "", "Two layers of upgrading across two rows; the second is weaker."),
@@ -255,7 +254,7 @@ pub const ENTRIES: &[(&str, &str, &str)] = &[
     ("(0)(1,1,1,1)(2,2,2,1)", "", ""),
     ("(0)(1,1,1,1)(2,2,2,2)", "", "Big Omega Back Ordinal."),
     ("(0)(1,1,1,1)(2,2,2,2)(3,3,3,3)", "", ""),
-    ("(0)(1,1,1,1,1)", "", "QSSO (Quad Sequence System Ordinal)."),
+    ("(0)(1,1,1,1,1)", "", "QSSO (Quad Sequence System Ordinal). PTO(Π<sup>1</sup><sub>3</sub>-CA<sub>0</sub>)."),
     ("(0)(1,1,1,1,1)(0)", "", "hyp_cos muted a few people for 1 minute, 2 minutes, 4 minutes, and so on — one term of this ordinal's Y sequence per person."),
     ("(0)(1,1,1,1,1)(2,1,1,1,1)", "", ""),
     ("(0)(1,1,1,1,1)(2,2,1,1,1)", "", ""),
@@ -263,10 +262,10 @@ pub const ENTRIES: &[(&str, &str, &str)] = &[
     ("(0)(1,1,1,1,1)(2,2,2,2)", "", ""),
     ("(0)(1,1,1,1,1)(2,2,2,2,1)", "", ""),
     ("(0)(1,1,1,1,1)(2,2,2,2,2)", "", ""),
-    ("(0)(1,1,1,1,1,1)", "", "QiSSO (Quin Sequence System Ordinal)."),
-    ("(0)(1,1,1,1,1,1,1)", "", ""),
-    ("(0)(1,1,1,1,1,1,1,1)", "", ""),
-    ("(0)(1^(2))", "", "SHO (Small Hydra Ordinal). It may be the PTO of Z<sub>2</sub>, but that is unproven."),
+    ("(0)(1,1,1,1,1,1)", "", "QiSSO (Quin Sequence System Ordinal). PTO(Π<sup>1</sup><sub>4</sub>-CA<sub>0</sub>)."),
+    ("(0)(1,1,1,1,1,1,1)", "", "PTO(Π<sup>1</sup><sub>5</sub>-CA<sub>0</sub>)."),
+    ("(0)(1,1,1,1,1,1,1,1)", "", "PTO(Π<sup>1</sup><sub>6</sub>-CA<sub>0</sub>)."),
+    ("(0)(1^(2))", "", "SHO (Small Hydra Ordinal) = PTO(Z<sub>2</sub>). <a href=\"https://github.com/apgoucher/z2_eq_bm4\" target=\"_blank\" rel=\"noopener\">Lean proof</a>"),
     ("(0)(1^(2))(0)", "", "SHO+1."),
     ("(0)(1^(2))(1)", "", ""),
     ("(0)(1^(2))(1)(3,3)", "", ""),
@@ -333,8 +332,8 @@ pub const ENTRIES: &[(&str, &str, &str)] = &[
     ("(0)(1^(2)(3^(4)(5)))", "", ""),
     ("(0)(1^(2,1))", "", ""),
     ("(0)(1^(2,2))", "", ""),
-    ("(0)(1^(2,2),1)(2^(3,3),2)", "", ""),
-    ("(0)(1^(2,2)(2)(4)(4))", "", "MHO (Medium Hydra Ordinal) — the limit of ω-Y."),
+    ("(0)(1^(2,2),1)", "", "1-Y(1,3,9)."),
+    ("(0)(1^(2,2)(3))", "", "MHO (Medium Hydra Ordinal) — the limit of ω-Y."),
     ("(0)(1^(2^(3)))", "", "One more nesting level: the next member of the chain whose supremum is LIMIT."),
     ("(0)(1^(2^(3^(4))))", "", "Another level."),
     ("(0)(1^(2^(3^(4^(5)))))", "", "Another level."),
