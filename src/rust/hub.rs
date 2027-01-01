@@ -1,10 +1,14 @@
-//! BTBMS → ωMN and ω-Y, exact below `(0)(1^(2,1))`.
+//! BTBMS → 2MN and ω-Y, exact below `(0)(1^(2,2)(2))` (ω-Y `1,4`).
 //!
 //! Ported from the reference `hub_d.py`. The chain is
-//! `BTBMS → TBMS (ordinal-layer matrix) → semi-triangular → triangular ωMN`,
+//! `BTBMS → TBMS (ordinal-layer matrix) → semi-triangular → triangular 2MN`,
 //! and ω-Y is read off the mountain. Heights are decoded through ordinal CNF
 //! carrying ε-atoms, which is what lets the conversion reach the notation's
 //! limit instead of stopping at `ω^ω²`.
+//!
+//! The reference pipeline covers the sealed heights below `(0)(1^(2,1))`.
+//! Terms between there and the `1,4` limit are read from their exact ω-Y
+//! sequence through the inverse of the same mountain bijection.
 //!
 //! The reference reads its own index display; an expression here already
 //! stores each entry's parent column in `value`, so nothing is parsed.
@@ -2990,7 +2994,7 @@ fn triangular_to_ordinary(matrix: &[OrdCol], payload_mode: bool) -> Option<TbmsE
 }
 
 // ---------------------------------------------------------------------------
-// ωMN bridge and the ω-Y mountain bijection
+// 2MN bridge and the ω-Y mountain bijection
 // ---------------------------------------------------------------------------
 
 /// `(parent column, separator)` entries; separator 0 is a plain step, 1 is ω.
@@ -2999,9 +3003,9 @@ type MnExpr = Vec<MnCol>;
 
 /// The last ω-Y sequence the mountain reading is trusted for.
 ///
-/// Past `1,4` the ωMN ↔ ω-Y bijection drifts: ωMN is no longer maintained
+/// Past `1,4` the 2MN ↔ ω-Y bijection drifts: 2MN is no longer maintained
 /// against ω-Y, so the pairs it produces there are not the right ones. A
-/// reading above this is refused rather than printed wrong.
+/// reading at or above this is refused rather than printed wrong.
 const Y_BOUND: [i64; 2] = [1, 4];
 
 fn tri_to_mn(tri: &[OrdCol]) -> Option<MnExpr> {
@@ -3167,8 +3171,112 @@ fn mn_to_omega_y(mn: &[MnCol]) -> Option<Vec<i64>> {
     Some(seq)
 }
 
+fn dim_diff(a: &[i64], b: &[i64]) -> i64 {
+    let mut d = a.len().max(b.len()) as i64 - 1;
+    while d >= 0 {
+        let du = d as usize;
+        let va = a.get(du).copied().unwrap_or(0);
+        let vb = b.get(du).copied().unwrap_or(0);
+        if va != vb {
+            return d;
+        }
+        d -= 1;
+    }
+    -1
+}
+
+#[derive(Clone, Default)]
+struct YNode {
+    val: Option<i64>,
+    x: usize,
+    y: Vec<i64>,
+    ld: Option<usize>,
+    ru: Option<usize>,
+    rd: Option<usize>,
+}
+
+/// The inverse of [`mn_to_omega_y`] on the initial segment below `1,4`.
+///
+/// Reconstructs the mountain from the sequence values: each column peels its
+/// excess over the parent's value into entries until the top node is 1.
+fn omega_y_to_mn(seq: &[i64]) -> Option<MnExpr> {
+    if seq.is_empty() {
+        return Some(Vec::new());
+    }
+    let mut arena: Vec<YNode> = Vec::new();
+    let mut mountain: Vec<Vec<usize>> = Vec::new();
+    let mut mn_cols: Vec<MnCol> = Vec::new();
+    for (i, &val) in seq.iter().enumerate() {
+        if val < 1 {
+            return None;
+        }
+        let phantom = arena.len();
+        arena.push(YNode {
+            x: i,
+            ..Default::default()
+        });
+        let bottom = arena.len();
+        arena.push(YNode {
+            val: Some(val),
+            x: i,
+            y: vec![1],
+            ld: mountain.last().and_then(|m| m.last().copied()),
+            rd: Some(phantom),
+            ..Default::default()
+        });
+        arena[phantom].ru = Some(bottom);
+        let mut col: Vec<usize> = vec![bottom, phantom];
+        let mut mn_col: MnCol = Vec::new();
+        while arena[col[0]].val? > 1 {
+            let entry = col[0];
+            let entry_val = arena[entry].val?;
+            let entry_y = arena[entry].y.clone();
+            let mut parent = entry;
+            loop {
+                let mut up = arena[parent].ld?;
+                while let Some(u) = arena[up].ru {
+                    if vcmp(&arena[u].y, &arena[parent].y) != Ordering::Greater {
+                        up = u;
+                    } else {
+                        break;
+                    }
+                }
+                parent = up;
+                if arena[parent].val? < entry_val {
+                    break;
+                }
+            }
+            let parent_val = arena[parent].val?;
+            let parent_x = arena[parent].x as i64;
+            let parent_y = arena[parent].y.clone();
+            let d = dim_diff(&parent_y, &entry_y) + 1;
+            if d > 0 && mn_col.last() == Some(&(parent_x, 0)) {
+                if let Some(last) = mn_col.last_mut() {
+                    *last = (parent_x, d);
+                }
+            } else {
+                mn_col.push((parent_x, d));
+            }
+            let ne = arena.len();
+            arena.push(YNode {
+                val: Some(entry_val - parent_val),
+                x: i,
+                y: vinc(&entry_y, d as usize),
+                ld: Some(parent),
+                rd: Some(entry),
+                ..Default::default()
+            });
+            arena[entry].ru = Some(ne);
+            col.insert(0, ne);
+        }
+        mountain.push(col);
+        mn_cols.push(mn_col);
+    }
+    Some(mn_cols)
+}
+
 // ---------------------------------------------------------------------------
-// BTBMS -> ωMN
+// BTBMS -> 2MN
 // ---------------------------------------------------------------------------
 
 fn shift_bt(cols: &[Column], d: i64) -> Expr {
@@ -3226,23 +3334,30 @@ fn bt_cmp(a: &Expr, b: &Expr) -> Ordering {
     a.len().cmp(&b.len())
 }
 
-/// `(0)(1^(2,1))`, the first term outside the converter's range.
+/// `(0)(1^(2,2)(2))`, the BTBMS ordinal of ω-Y `1,4`, the first term
+/// outside the converter's range.
 fn bound_bt() -> &'static Expr {
     static BOUND: LazyLock<Expr> = LazyLock::new(|| {
         vec![
             Vec::new(),
             vec![super::types::Entry {
                 value: 0,
-                height: vec![vec![
-                    super::types::Entry {
+                height: vec![
+                    vec![
+                        super::types::Entry {
+                            value: 1,
+                            height: Vec::new(),
+                        },
+                        super::types::Entry {
+                            value: 1,
+                            height: Vec::new(),
+                        },
+                    ],
+                    vec![super::types::Entry {
                         value: 1,
                         height: Vec::new(),
-                    },
-                    super::types::Entry {
-                        value: 0,
-                        height: Vec::new(),
-                    },
-                ]],
+                    }],
+                ],
             }],
         ]
     });
@@ -3254,7 +3369,7 @@ fn bound_bt() -> &'static Expr {
 /// Everything below it is short enough to convert whole; above it the matrix
 /// grows without the sequence becoming any more readable, so only there is the
 /// input cut.
-fn milestone_bt() -> &'static Expr {
+pub(crate) fn milestone_bt() -> &'static Expr {
     static MILESTONE: LazyLock<Expr> = LazyLock::new(|| {
         vec![
             Vec::new(),
@@ -3283,20 +3398,76 @@ fn bt_comp_to_mn(comp: &Expr) -> Option<MnExpr> {
     tri_to_mn(&tri)
 }
 
-/// How many input columns the ωMN and ω-Y conversions use above
+/// `(0)(1^(2,1),1,1)(2^(3,1),2,2)`: above it the input budget drops to
+/// [`DEEP_COLUMNS`], because the walk's matrices there grow too large for 40
+/// columns to stay quick.
+pub(crate) fn deep_cut_bt() -> &'static Expr {
+    static DEEP: LazyLock<Expr> = LazyLock::new(|| {
+        Btbm::new()
+            .from_display("(0)(1^(2,1),1,1)(2^(3,1),2,2)")
+            .expect("deep cut threshold")
+    });
+    &DEEP
+}
+
+/// How many input columns the 2MN and ω-Y conversions use above
 /// [`milestone_bt`].
 ///
 /// Below `(0)(1^(2))(2)` the term is converted whole: the matrices there are
 /// short and the sequences still readable. Above it the matrix grows far faster
 /// than the sequence becomes readable — a term there can have hundreds of
-/// columns and take ~100 ms — so the input is cut to this prefix and converted
-/// as it stands, with no mark, exactly as BOCF cuts its own input. Both
-/// notations read the same prefix, so their panels still describe one ordinal.
-pub const MAX_COLUMNS: usize = 35;
-
-/// The ωMN matrix of `expr`, memoised.
+/// columns and take seconds — so the input is cut to this many columns and
+/// converted as it stands, with no mark, exactly as BOCF cuts its own input.
+/// Both notations read the same prefix, so their panels still describe one
+/// ordinal.
 ///
-/// The ωMN and ω-Y panels ask for the same term in the same frame, and the
+/// The budget counts columns at every nesting level, not just the top-level
+/// ones: the walk's deep terms keep their whole height in the second column, so
+/// a top-level prefix alone would never cut anything.
+pub const MAX_COLUMNS: usize = 40;
+
+/// The tighter input budget used strictly after [`deep_cut_bt`].
+pub const DEEP_COLUMNS: usize = 20;
+
+/// Keeps the first `budget` columns of a BTBMS term, descending into exponent
+/// heights depth-first; the excess is dropped silently.
+///
+/// Dropping the tail of a height leaves a valid, standard term, and the
+/// converter reads it as the same initial segment of the notation.
+fn truncate_bt(expr: &[Column], budget: &mut usize) -> Expr {
+    let mut out = Vec::new();
+    for col in expr {
+        if *budget == 0 {
+            break;
+        }
+        *budget -= 1;
+        let mut next = Vec::with_capacity(col.len());
+        for entry in col {
+            let height = truncate_bt(&entry.height, budget);
+            next.push(super::types::Entry {
+                value: entry.value,
+                height,
+            });
+        }
+        out.push(next);
+    }
+    out
+}
+
+/// Cuts `expr` to the input column budget, nested heights included: 40
+/// columns up to [`deep_cut_bt`], 20 after it.
+pub(crate) fn cut_bt(n: &Btbm, expr: &Expr) -> Expr {
+    let mut budget = if n.compare(expr, deep_cut_bt()) == Ordering::Greater {
+        DEEP_COLUMNS
+    } else {
+        MAX_COLUMNS
+    };
+    truncate_bt(expr, &mut budget)
+}
+
+/// The 2MN matrix of `expr`, memoised.
+///
+/// The 2MN and ω-Y panels ask for the same term in the same frame, and the
 /// answer is a pure function of it, so the second one costs a lookup. The table
 /// is small because the panels only ever look at the term on screen.
 fn btbms_to_mn(n: &Btbm, expr: &Expr) -> Option<MnExpr> {
@@ -3308,28 +3479,39 @@ fn btbms_to_mn(n: &Btbm, expr: &Expr) -> Option<MnExpr> {
     if bt_cmp(expr, bound_bt()) != Ordering::Less {
         return None;
     }
+    let owned;
     let cut: &[Column] = if n.compare(expr, milestone_bt()) == Ordering::Less {
         expr
     } else {
-        &expr[..expr.len().min(MAX_COLUMNS)]
+        owned = cut_bt(n, expr);
+        &owned
     };
     MN_MEMO.with(|memo| {
         let mut memo = memo.borrow_mut();
-        if let Some(hit) = memo.get(cut) {
+        if let Some((hit, timed_out)) = memo.get(cut) {
+            if *timed_out {
+                crate::graded::budget::mark_aborted();
+            }
             return hit.clone();
         }
-        let fresh = btbms_to_mn_fresh(cut);
+        let fresh = btbms_to_mn_fresh(cut).or_else(|| {
+            let seq = crate::convert::omega_y_values_cut(cut)?;
+            let seq: Vec<i64> = seq.iter().map(|v| v.to_i64()).collect::<Option<_>>()?;
+            omega_y_to_mn(&seq)
+        });
+        let timed_out = crate::graded::budget::aborted();
         if memo.len() >= 4 {
             memo.clear();
         }
-        memo.insert(cut.to_vec(), fresh.clone());
+        memo.insert(cut.to_vec(), (fresh.clone(), timed_out));
         fresh
     })
 }
 
 thread_local! {
-    static MN_MEMO: std::cell::RefCell<std::collections::HashMap<Vec<Column>, Option<MnExpr>>> =
-        std::cell::RefCell::new(std::collections::HashMap::new());
+    static MN_MEMO: std::cell::RefCell<
+        std::collections::HashMap<Vec<Column>, (Option<MnExpr>, bool)>,
+    > = std::cell::RefCell::new(std::collections::HashMap::new());
 }
 
 fn btbms_to_mn_fresh(expr: &[Column]) -> Option<MnExpr> {
@@ -3361,21 +3543,32 @@ fn finish(text: String, truncated: bool) -> String {
     }
 }
 
-/// The ωMN display of `expr`, or `None` outside `[0, (0)(1^(2,1)))`.
+/// The 2MN display of `expr`, or `None` at or above `(0)(1^(2,2)(2))`
+/// (ω-Y `1,4`).
 ///
-/// Only the first [`MAX_COLUMNS`] columns are converted; the rest are dropped
-/// without a mark, as BOCF drops its own overflow.
+/// Only the first [`MAX_COLUMNS`] columns, nested heights included, are
+/// converted; the rest are dropped without a mark, as BOCF drops its own
+/// overflow.
+///
+/// 2MN is only trusted strictly before ω-Y `1,4`; the mountain bijection drifts
+/// at and past that point, so a reading there is refused rather than printed
+/// wrong.
 pub fn omn(n: &Btbm, expr: &Expr, cap: Option<usize>) -> Option<String> {
-    let (mn, truncated) = cut_mn(btbms_to_mn(n, expr)?, cap);
+    let mn = btbms_to_mn(n, expr)?;
+    let seq = mn_to_omega_y(&mn)?;
+    if seq.as_slice() >= &Y_BOUND[..] {
+        return None;
+    }
+    let (mn, truncated) = cut_mn(mn, cap);
     Some(finish(show_mn(&mn), truncated))
 }
 
-/// The ω-Y display of `expr`, or `None` outside `[0, (0)(1^(2,1)))`.
+/// The ω-Y display of `expr`, or `None` at or above `(0)(1^(2,2)(2))`
+/// (ω-Y `1,4`).
 ///
 /// Reads the same [`MAX_COLUMNS`]-column prefix as [`omn`], so the two panels
-/// always describe the same ordinal. The BTBMS bound is the tighter of the
-/// two: it sits at `1,3,4,2,5,8,10`, below the `1,4` where the mountain
-/// reading itself stops being trustworthy.
+/// always describe the same ordinal. The BTBMS bound is exactly the `1,4`
+/// where the mountain reading stops being trustworthy.
 pub fn omega_y(n: &Btbm, expr: &Expr, cap: Option<usize>) -> Option<String> {
     let (mn, truncated) = cut_mn(btbms_to_mn(n, expr)?, cap);
     let seq = mn_to_omega_y(&mn)?;
@@ -3426,7 +3619,7 @@ mod tests {
         }
     }
 
-    /// The mountain reading is refused past `1,4`, where ωMN and ω-Y part.
+    /// The mountain reading is refused past `1,4`, where 2MN and ω-Y part.
     #[test]
     fn omega_y_stops_at_1_4() {
         // `()(,,1,,,1)` is ω-Y `1,4`; `()(,,1,,,1)()` appends a successor.
@@ -3437,11 +3630,31 @@ mod tests {
         assert_eq!(mn_to_omega_y(&above), None);
     }
 
-    /// `(0)(1^(2,1))` is the first term the converter does not cover.
+    /// The `1,4` limit: terms below it convert, it and above are refused.
     #[test]
     fn stops_at_the_bound() {
         let n = Btbm::new();
-        for src in ["(0)(1^(2,1))", "(0)(1^(2,1)(3))"] {
+        assert_eq!(
+            bt_cmp(&term(&n, "(0)(1^(2,2)(2))"), bound_bt()),
+            Ordering::Equal
+        );
+        for (src, mn, y) in [
+            (
+                "(0)(1^(2,1))",
+                "()(,,1)(,2)(,1)(,4,,4)(,5,,4)(,6,4)",
+                "1,3,4,2,5,8,10",
+            ),
+            (
+                "(0)(1^(2,2))",
+                "()(,,1)(,2,,2)(,3)(,1)(,5,,5)(,6,6,,6)(,7,6,,6)(,8,6)",
+                "1,3,8,9,2,5,13,21,25",
+            ),
+        ] {
+            let e = term(&n, src);
+            assert_eq!(omn(&n, &e, None).as_deref(), Some(mn), "{src}");
+            assert_eq!(omega_y(&n, &e, None).as_deref(), Some(y), "{src}");
+        }
+        for src in ["(0)(1^(2,2)(2))", "(0)(1^(2,2)(3))"] {
             let e = term(&n, src);
             assert_eq!(omn(&n, &e, None), None, "{src}");
             assert_eq!(omega_y(&n, &e, None), None, "{src}");
@@ -3507,7 +3720,8 @@ mod tests {
     }
 
     /// Above `(0)(1^(2))(2)` the input is read as its first [`MAX_COLUMNS`]
-    /// columns, silently; below it nothing is cut, however wide the term is.
+    /// columns, nested heights included, silently; below it nothing is cut,
+    /// however wide the term is.
     #[test]
     fn input_is_cut_above_the_milestone_only() {
         let n = Btbm::new();
@@ -3523,6 +3737,44 @@ mod tests {
         let below = term(&n, &format!("(0){}", tail(MAX_COLUMNS + 5)));
         let below_prefix = term(&n, &format!("(0){}", tail(MAX_COLUMNS - 1)));
         assert_ne!(omn(&n, &below, None), omn(&n, &below_prefix, None));
+    }
+
+    /// The budget counts nested height columns, so a deep term with only two
+    /// top-level columns is still cut.
+    #[test]
+    fn nested_heights_count_against_the_budget() {
+        let n = Btbm::new();
+        // `(0)(1^(2)(3)(4)...)` puts every extra column inside the height of
+        // the second column.
+        let deep = |k: usize| {
+            let mut s = String::from("(0)(1^(2)");
+            for i in 3..3 + k {
+                s.push_str(&format!("({i})"));
+            }
+            s.push(')');
+            s
+        };
+        let full = term(&n, &deep(MAX_COLUMNS + 10));
+        let prefix = term(&n, &deep(MAX_COLUMNS));
+        assert_eq!(omn(&n, &full, None), omn(&n, &prefix, None));
+        assert_eq!(omega_y(&n, &full, None), omega_y(&n, &prefix, None));
+    }
+
+    /// Strictly after `(0)(1^(2,1),1,1)(2^(3,1),2,2)` the budget tightens to
+    /// [`DEEP_COLUMNS`].
+    #[test]
+    fn deep_terms_use_twenty_columns() {
+        let n = Btbm::new();
+        let base = "(0)(1^(2,1),1,1)(2^(3,1),2,2)";
+        let at = term(&n, base);
+        assert_eq!(n.compare(&at, milestone_bt()), Ordering::Greater);
+        assert_eq!(n.compare(&at, bound_bt()), Ordering::Less);
+
+        let tail = |k: usize| format!("{base}{}", "(1)".repeat(k));
+        let full = term(&n, &tail(DEEP_COLUMNS + 5));
+        let prefix = term(&n, &tail(DEEP_COLUMNS - 1));
+        assert_eq!(omn(&n, &full, None), omn(&n, &prefix, None));
+        assert_eq!(omega_y(&n, &full, None), omega_y(&n, &prefix, None));
     }
 
     /// Heights that are not sealed lie outside the domain; the caller falls

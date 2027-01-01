@@ -7,6 +7,7 @@
 import init, {
     bocf_bounds,
     bocf_latex,
+    conversion_timed_out,
     families,
     fs_term,
     lngi_levels,
@@ -15,6 +16,7 @@ import init, {
     mixed_tbms as mixed_tbms_text,
     omn as omn_text,
     omega_y as omega_y_text,
+    one_y as one_y_text,
     ordinal_at_value,
     ordinal_value,
     remarkable,
@@ -60,6 +62,7 @@ export type DisplayMode =
     | 'zeroy'
     | 'dbms'
     | 'y1'
+    | 'oney'
     | 'vulcaniz';
 
 /**
@@ -79,25 +82,30 @@ export const DISPLAY_MODES: { id: DisplayMode; label: string; labelZh?: string }
     // Mixed TBMS names the exponents in BOCF where it can, so a height that
     // would expand into rows shows up as psi(Omega) or w^… instead.
     { id: 'tbmsmixed', label: 'Mixed TBMS', labelZh: '混合 TBMS' },
-    // ωMN is reached through the TBMS packet form. The converter is exact
-    // below `(0)(1^(2,1))`, well past SHO, so the label carries no ceiling;
-    // terms outside the domain fall back to the BTBMS form. Below
-    // `(0)(1^(2))(2)` the term is converted whole; above it only the first 35
-    // columns are, silently, which is what keeps a deep walk term inside a
-    // frame — ω-Y reads the same prefix.
-    { id: 'omn', label: 'ωMN', labelZh: 'ωMN' },
+    // 2MN is reached through the TBMS packet form below the sealed fragment
+    // and through the inverse ω-Y mountain above it. It is only converted
+    // strictly before ω-Y `1,4`, where the mountain bijection is trusted;
+    // past that it declines and the caller falls back to the BTBMS form. Below
+    // `(0)(1^(2))(2)` the term is converted whole; above it only the first 40
+    // columns (nested heights included) are, silently, and strictly after
+    // `(0)(1^(2,1),1,1)(2^(3,1),2,2)` only the first 20 — which is what keeps a
+    // deep walk term inside a frame. ω-Y reads the same prefix.
+    { id: 'omn', label: '2MN', labelZh: '2MN' },
     // The conversion stops at EBO; a few stretches above it are pinned by hand
     // in the core, so the label does not claim a hard ceiling.
     { id: 'bocf', label: 'BOCF', labelZh: 'BOCF' },
     { id: 'veblen', label: 'Veblen' },
     { id: 'zeroy', label: '0-Y' },
-    // DBMS is read off the ω-Y mountain, so it is complete in ω-Y; what it
-    // inherits is the BTBMS↔ω-Y range, which ends before ΩSSO.
-    { id: 'dbms', label: 'DBMS (before ΩSSO)', labelZh: 'DBMS（ΩSSO 之前）' },
-    // ω-Y through the ωMN mountain, exact below `(0)(1^(2,1))` — its limit is
-    // the sequence `1,3,4,2,5,8,10`, which stops before ΩSSO. The qualifier
-    // names that boundary, not the notation: the terms are ω-Y.
-    { id: 'y1', label: 'ω-Y (before ΩSSO)', labelZh: 'ω-Y（ΩSSO 之前）' },
+    // DBMS is read off the ω-Y mountain, so it is complete in ω-Y: it covers
+    // the full BTBMS↔ω-Y range up to MHO, the ω-Y limit.
+    { id: 'dbms', label: 'DBMS', labelZh: 'DBMS' },
+    // ω-Y covers the full range up to MHO, the ω-Y limit; past it the caller
+    // falls back to the BTBMS form.
+    { id: 'y1', label: 'ω-Y', labelZh: 'ω-Y' },
+    // 1-Y is the lifted companion of the weak ω-Y drawing: the same finite
+    // sequence, normalized by the 1-Y rewrite system. Its range is the ω-Y
+    // initial segment strictly below `1,4`, i.e. below `(0)(1^(2,2)(2))`.
+    { id: 'oney', label: '1-Y', labelZh: '1-Y' },
     { id: 'vulcaniz', label: 'Vulcaniz' },
 ];
 
@@ -284,9 +292,24 @@ export function zeroY(plain: string): string | null {
     return zero_y(plain) ?? null;
 }
 
+/** A converted term, plus whether the conversion ran out of its time budget. */
+export interface ConvertedText {
+    text: string | null;
+    timedOut: boolean;
+}
+
+function converted(result: string | null | undefined): ConvertedText {
+    const text = result ?? null;
+    return { text, timedOut: conversion_timed_out() };
+}
+
 /** The ordinal as DBMS, e.g. `()(,1)(,2,1)`; `null` past the ω-Y range. */
+export function dbmsConversion(plain: string, cols: number): ConvertedText {
+    return converted(dbms_text(plain, cols));
+}
+
 export function dbms(plain: string, cols: number): string | null {
-    return dbms_text(plain, cols) ?? null;
+    return dbmsConversion(plain, cols).text;
 }
 
 /**
@@ -322,14 +345,31 @@ export function mixedTbmsText(plain: string, cols: number, latex: boolean): stri
     return mixed_tbms_text(plain, cols, latex) ?? null;
 }
 
-/** The ordinal as ωMN, e.g. `()(,,1)` for `(0)(1^(2))`. */
+/** The ordinal as 2MN, e.g. `()(,,1)` for `(0)(1^(2))`. */
+export function omnConversion(plain: string, cols: number): ConvertedText {
+    return converted(omn_text(plain, cols));
+}
+
 export function omnText(plain: string, cols: number): string | null {
-    return omn_text(plain, cols) ?? null;
+    return omnConversion(plain, cols).text;
 }
 
 /** The ordinal as an ω-Y sequence, e.g. `1,3,4,2,5,8,9,12`. */
+export function omegaYConversion(plain: string, cols: number): ConvertedText {
+    return converted(omega_y_text(plain, cols));
+}
+
 export function omegaYText(plain: string, cols: number): string | null {
-    return omega_y_text(plain, cols) ?? null;
+    return omegaYConversion(plain, cols).text;
+}
+
+/** The ordinal as a 1-Y sequence, e.g. `1,4`. */
+export function oneYConversion(plain: string, cols: number): ConvertedText {
+    return converted(one_y_text(plain, cols));
+}
+
+export function oneYText(plain: string, cols: number): string | null {
+    return oneYConversion(plain, cols).text;
 }
 
 export function renderOrdinal(

@@ -13,6 +13,7 @@ import {
     type MilestoneRow,
     omnText,
     omegaYText,
+    oneYText,
     ordinalAtValue,
     remarkableValue,
     renderOrdinal,
@@ -938,8 +939,9 @@ const searchReadings = computed(() => {
     add('Veblen', veblenLatex(plain), true);
     const tbms = tbmsHtml(plain, cols);
     if (tbms !== null) out.push({ label: 'TBMS', html: tbms });
-    add('ωMN', omnText(plain, cols), false);
+    add('2MN', omnText(plain, cols), false);
     add('ω-Y', omegaYText(plain, cols), false);
+    add('1-Y', oneYText(plain, cols), false);
     return out;
 });
 

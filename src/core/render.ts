@@ -2,15 +2,17 @@ import katex from 'katex';
 import {
     bocfBounds,
     bocfLatex,
-    dbms,
+    dbmsConversion,
     mixedTbmsText,
-    omnText,
-    omegaYText,
+    omnConversion,
+    omegaYConversion,
+    oneYConversion,
     renderOrdinal,
     tbmsText,
     veblenLatex,
     vulcanizText,
     zeroY,
+    type ConvertedText,
     type DisplayMode,
 } from './wasm';
 
@@ -164,9 +166,14 @@ export function renderMode(
     const hit = memo.get(mode);
     if (hit && hit.plain === plain && hit.cols === cols) return hit.html;
 
-    const html = renderFresh(mode, plain, cols, value);
-    memo.set(mode, { plain, cols, html });
-    return html;
+    const fresh = renderFresh(mode, plain, cols, value);
+    if (fresh.timedOut) {
+        // A timed-out conversion keeps the last term that did convert on
+        // screen instead of jumping back to the BTBMS form.
+        return hit ? hit.html : renderOrdinal(plain, 'index', false, cols);
+    }
+    memo.set(mode, { plain, cols, html: fresh.html });
+    return fresh.html;
 }
 
 function escapeHtml(text: string): string {
@@ -242,26 +249,52 @@ export function tbmsHtml(plain: string, cols: number): string | null {
     return text === null ? null : tbmsSuperscript(text);
 }
 
-function renderFresh(mode: DisplayMode, plain: string, cols: number, value: number): string {
+interface FreshRender {
+    html: string;
+    timedOut: boolean;
+}
+
+function convertedFresh(result: ConvertedText, plain: string, cols: number): FreshRender {
+    if (result.timedOut) return { html: '', timedOut: true };
+    return { html: convertedText(result.text, plain, cols), timedOut: false };
+}
+
+function renderFresh(
+    mode: DisplayMode,
+    plain: string,
+    cols: number,
+    value: number,
+): FreshRender {
     switch (mode) {
         case 'bocf':
         case 'veblen':
-            return renderConverted(plain, mode, cols, value);
+            return { html: renderConverted(plain, mode, cols, value), timedOut: false };
         case 'tbms':
-            return tbmsHtml(plain, cols) ?? renderOrdinal(plain, 'index', false, cols);
+            return {
+                html: tbmsHtml(plain, cols) ?? renderOrdinal(plain, 'index', false, cols),
+                timedOut: false,
+            };
         case 'tbmsmixed':
-            return convertedMath(mixedTbmsText(plain, cols, true), plain, cols);
+            return { html: convertedMath(mixedTbmsText(plain, cols, true), plain, cols), timedOut: false };
         case 'omn':
-            return convertedText(omnText(plain, cols), plain, cols);
+            return convertedFresh(omnConversion(plain, cols), plain, cols);
         case 'zeroy':
-            return zeroY(plain) ?? renderOrdinal(plain, 'index', false, cols);
+            return {
+                html: zeroY(plain) ?? renderOrdinal(plain, 'index', false, cols),
+                timedOut: false,
+            };
         case 'dbms':
-            return dbms(plain, cols) ?? renderOrdinal(plain, 'index', false, cols);
+            return convertedFresh(dbmsConversion(plain, cols), plain, cols);
         case 'y1':
-            return convertedText(omegaYText(plain, cols), plain, cols);
+            return convertedFresh(omegaYConversion(plain, cols), plain, cols);
+        case 'oney':
+            return convertedFresh(oneYConversion(plain, cols), plain, cols);
         case 'vulcaniz':
-            return vulcanizText(plain) ?? renderOrdinal(plain, 'index', false, cols);
+            return {
+                html: vulcanizText(plain) ?? renderOrdinal(plain, 'index', false, cols),
+                timedOut: false,
+            };
         default:
-            return renderOrdinal(plain, mode, false, cols);
+            return { html: renderOrdinal(plain, mode, false, cols), timedOut: false };
     }
 }

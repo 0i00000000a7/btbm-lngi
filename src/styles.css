@@ -437,9 +437,8 @@ a.ghost {
 }
 
 /*
- * No `text-transform: uppercase` here: it would turn ωMN and ω-Y into ΩMN and
- * Ω-Y, which are different notations. Labels are written the way they should
- * read.
+ * No `text-transform: uppercase` here: it would turn ω-Y into Ω-Y, which is
+ * a different notation. Labels are written the way they should read.
  */
 .milestone-notation {
     flex: none;

@@ -385,7 +385,8 @@ pub fn zero_y(n: &Btbm, expr: &Expr) -> Option<String> {
 /// The ordinal as DBMS, e.g. `()(,1)(,2,1)`.
 ///
 /// DBMS is read off the ω-Y mountain, so it is complete in ω-Y; the range it
-/// inherits is the BTBMS↔ω-Y one: `None` at or above `(0)(1^(2,1))`.
+/// inherits is the BTBMS↔ω-Y one: `None` at or above the ω-Y limit MHO,
+/// `(0)(1^(2,2)(3))`.
 pub fn dbms(n: &Btbm, expr: &Expr, cap: Option<usize>) -> Option<String> {
     let text = omega_y(n, expr, cap)?;
     let (body, cut) = match text.strip_suffix('…') {
@@ -408,13 +409,9 @@ pub fn dbms(n: &Btbm, expr: &Expr, cap: Option<usize>) -> Option<String> {
 /// The DBMS matrix is read back as an ordinary BMS matrix — ragged columns
 /// padded with zeros — and the 0-Y conversion runs on that.
 ///
-/// 1-Y and ω-Y are different systems, not two names for one. They agree up to
-/// the limit of `1,3,9,27,81,243,729,…` — two embeddings, one in each
-/// direction, prove the equality — and what a sequence above it means in the
-/// other system is not known: the first place they differ is
-/// ω-Y `1,3,10` = 1-Y `1,4`, and which BTBMS ordinal that is, is not
-/// known either. Everything this reaches is below SHO (`1,3`), so it lies
-/// in the shared part.
+/// 1-Y and ω-Y are different systems, not two names for one. They agree below
+/// SHO (`1,3`), and this fast pass is only used there; above SHO the exact
+/// converter in [`one_y_exact`] normalizes the ω-Y sequence instead.
 pub fn one_y(n: &Btbm, expr: &Expr) -> Option<String> {
     let m = matrix(&n.convert_to_layer(expr))?;
     Some(join_values(&one_y_values(&m)?))
@@ -434,20 +431,160 @@ pub(crate) fn sho() -> Expr {
     ]
 }
 
+/// `(0)(1^(2,2)(2))`, the BTBMS ordinal of ω-Y `1,4`, the upper bound of 1-Y.
+fn one_y_limit_bt() -> &'static crate::graded::bt::BtForest {
+    static LIMIT: std::sync::LazyLock<crate::graded::bt::BtForest> =
+        std::sync::LazyLock::new(|| {
+            crate::graded::bt::parse_bt("(0)(1^(2,2)(2))").expect("1-Y limit")
+        });
+    &LIMIT
+}
+
+/// The ordinal as a 1-Y sequence, for display.
+///
+/// 1-Y is read from the ω-Y sequence of the same ordinal: 1-Y standard terms
+/// correspond exactly to the ω-Y initial segment strictly below `1,4`, whose
+/// BTBMS bound is `(0)(1^(2,2)(2))`. 1-Y normalization gives the standard
+/// representative there. At or above that bound this declines, and the caller
+/// falls back to BTBMS.
+pub fn one_y_exact(n: &Btbm, expr: &Expr, cap: Option<usize>) -> Option<String> {
+    if crate::graded::bt::from_expr(expr) >= *one_y_limit_bt() {
+        return None;
+    }
+    // Below SHO the two systems agree, and the fast pass already gives the
+    // standard 1-Y sequence, so normalization would only repeat the work.
+    let normalized = if n.compare(expr, &sho()) == Ordering::Less {
+        one_y(n, expr)?
+    } else {
+        let omega = omega_y(n, expr, None)?;
+        crate::one_y_normalize(&omega).ok()?
+    };
+    Some(match cap {
+        Some(limit) if limit > 0 => {
+            let mut parts = normalized.split(',').take(limit).collect::<Vec<_>>();
+            let total = normalized.split(',').count();
+            let text = parts.join(",");
+            if total > limit {
+                text + "…"
+            } else {
+                text
+            }
+        }
+        _ => normalized,
+    })
+}
+
+// The ω-Y and DBMS panels ask for the same deep term in one frame, and a
+// paused view asks again every frame; the conversion is expensive above the
+// hub bound, so keep the last few results keyed by the cut term.
+thread_local! {
+    static GENERIC_MEMO: std::cell::RefCell<
+        std::collections::HashMap<Vec<Column>, (Option<Vec<crate::Big>>, bool)>,
+    > = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// The generic graded-letter converter over the rest of the ω-Y domain.
+///
+/// Handles every standard BTBMS term strictly below the ω-Y limit MHO,
+/// `(0)(1^(2,2)(3))`. Wide input is cut above `(0)(1^(2))(2)` to
+/// [`crate::hub::MAX_COLUMNS`] columns, nested heights included, or to
+/// [`crate::hub::DEEP_COLUMNS`] strictly after [`crate::hub::deep_cut_bt`],
+/// exactly as the hub converter does.
+fn omega_y_generic(n: &Btbm, expr: &Expr, cap: Option<usize>) -> Option<String> {
+    format_generic_y(omega_y_values_generic(n, expr)?, cap)
+}
+
+/// The ω-Y sequence from the generic converter, memoised and cut like
+/// [`omega_y_generic`].
+pub(crate) fn omega_y_values_generic(n: &Btbm, expr: &Expr) -> Option<Vec<crate::Big>> {
+    if expr.is_empty() {
+        return Some(Vec::new());
+    }
+    let owned;
+    let cut: &[Column] = if n.compare(expr, crate::hub::milestone_bt()) == Ordering::Less {
+        expr
+    } else {
+        owned = crate::hub::cut_bt(n, expr);
+        &owned
+    };
+    omega_y_values_cut(cut)
+}
+
+/// The ω-Y sequence from the generic converter for an already-cut input.
+///
+/// The memo also stores failed conversions, so a term that times out is not
+/// retried while it stays on screen. Only the exact term is skipped; a shared
+/// leading prefix is not enough, because early columns can stay fixed across a
+/// huge stretch of the walk.
+pub(crate) fn omega_y_values_cut(cut: &[Column]) -> Option<Vec<crate::Big>> {
+    if cut.is_empty() {
+        return Some(Vec::new());
+    }
+    let key = cut.to_vec();
+    if let Some((hit, timed_out)) = GENERIC_MEMO.with(|m| m.borrow().get(&key).cloned()) {
+        if timed_out {
+            crate::graded::budget::mark_aborted();
+        }
+        return hit;
+    }
+    let fresh = {
+        let b = crate::graded::bt::from_expr(cut);
+        if b >= *crate::graded::embedding::limit_ref()
+            || !crate::graded::embedding::bt_standard(&b)
+        {
+            None
+        } else {
+            match crate::graded::graded_letters::invert(&b, false) {
+                Ok(y) => Some(y),
+                Err(_) => None,
+            }
+        }
+    };
+    let timed_out = crate::graded::budget::aborted();
+    GENERIC_MEMO.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() >= 8 {
+            m.clear();
+        }
+        m.insert(key, (fresh.clone(), timed_out));
+    });
+    fresh
+}
+
+fn format_generic_y(y: Vec<crate::Big>, cap: Option<usize>) -> Option<String> {
+    let mut parts: Vec<String> = y.iter().map(|v| v.to_dec()).collect();
+    let mut truncated = false;
+    if let Some(limit) = cap {
+        if limit > 0 && parts.len() > limit {
+            parts.truncate(limit);
+            truncated = true;
+        }
+    }
+    let mut text = parts.join(",");
+    if truncated {
+        text.push('…');
+    }
+    Some(text)
+}
+
 /// The ordinal as an ω-Y sequence, for display.
 ///
 /// Below SHO the old 1-Y pass is used: it agrees with ω-Y there and costs a
 /// fraction of the exact converter, which is what keeps the panel inside a
-/// frame. From SHO on, the sequence is the exact one through the ωMN mountain;
-/// past `(0)(1^(2,1))` that declines and the caller shows the BTBMS form.
+/// frame. From SHO on, the hub converter is tried first; where it declines the
+/// generic graded-letter converter continues all the way up to MHO, the ω-Y
+/// limit. Above MHO this declines and the caller shows the BTBMS form.
 ///
-/// The exact pass cuts wide input at `(0)(1^(2))(2)`; below SHO nothing is cut,
+/// The exact passes cut wide input at `(0)(1^(2))(2)`; below SHO nothing is cut,
 /// because every term there is short enough to convert whole.
 pub fn omega_y(n: &Btbm, expr: &Expr, cap: Option<usize>) -> Option<String> {
     if n.compare(expr, &sho()) == Ordering::Less {
         return one_y(n, expr);
     }
-    crate::hub::omega_y(n, expr, cap)
+    if let Some(text) = crate::hub::omega_y(n, expr, cap) {
+        return Some(text);
+    }
+    omega_y_generic(n, expr, cap)
 }
 
 /// The 1-Y/ω-Y sequence behind [`one_y`], as numbers (the Vulcaniz bound needs
@@ -1068,6 +1205,43 @@ mod tests {
         for (src, want) in cases {
             assert_eq!(one_y(&n, &term(&n, src)).as_deref(), Some(want), "{src}");
         }
+    }
+
+    /// 1-Y normalization of the ω-Y sequence agrees with the old pass below SHO.
+    #[test]
+    fn one_y_exact_matches_below_sho() {
+        let n = Btbm::new();
+        let cases = [
+            ("(0)", "1"),
+            ("(0)(1)", "1,2"),
+            ("(0)(1,1)", "1,2,4"),
+            ("(0)(1,1,1)", "1,2,4,8"),
+            ("(0)(1^(2))", "1,3"),
+            ("(0)(1^(2)(3))", "1,3,4,2,5,8,9"),
+        ];
+        for (src, want) in cases {
+            assert_eq!(one_y_exact(&n, &term(&n, src), None).as_deref(), Some(want), "{src}");
+        }
+    }
+
+    /// The generic graded-letter converter extends ω-Y past the old hub
+    /// bound all the way to MHO, and 1-Y stops at ω-Y `1,4`.
+    #[test]
+    fn omega_y_reaches_mho_and_one_y_stops_at_1_4() {
+        let n = Btbm::new();
+        let cases = [
+            ("(0)(1^(2,1))", "1,3,4,2,5,8,10"),
+            ("(0)(1^(2,2))", "1,3,8,9,2,5,13,21,25"),
+            ("(0)(1^(2,2),1)", "1,3,9"),
+            ("(0)(1^(2,2)(2))", "1,4"),
+        ];
+        for (src, want) in cases {
+            let e = term(&n, src);
+            assert_eq!(omega_y(&n, &e, None).as_deref(), Some(want), "{src}");
+        }
+        assert_eq!(one_y_exact(&n, &term(&n, "(0)(1^(2,2),1)"), None).as_deref(), Some("1,3,9"));
+        assert_eq!(one_y_exact(&n, &term(&n, "(0)(1^(2,2)(2))"), None), None);
+        assert_eq!(omega_y(&n, &term(&n, "(0)(1^(2,2)(3))"), None), None);
     }
 
     /// The two passes must name the same sequence below SHO, or the panel

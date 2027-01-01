@@ -23,7 +23,7 @@ mod display;
 mod fs;
 pub mod milestones;
 mod height;
-// The ωMN / ω-Y port covers both directions of every stage, but only the
+// The 2MN / ω-Y port covers both directions of every stage, but only the
 // forward one is on screen; the inverse is what `triangular_round_trip` checks
 // the forward pass against, so it stays whole rather than being pruned.
 #[allow(dead_code)]
@@ -31,6 +31,8 @@ mod hub;
 mod layer;
 mod lngi;
 mod notation;
+pub(crate) mod one_y;
+mod graded;
 mod types;
 
 #[cfg(target_arch = "wasm32")]
@@ -40,6 +42,8 @@ pub use lngi::{family, get_time, get_time_inv, Lngi, LngiStep, START_MS};
 pub use bocf::bocf_latex;
 pub use milestones::Milestone;
 pub use notation::Btbm;
+pub use one_y::normalize_text as one_y_normalize;
+pub(crate) use one_y::Big;
 
 pub use types::{Column, DisplayType, Entry, Expr, ParseError};
 
